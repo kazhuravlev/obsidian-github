@@ -24,6 +24,9 @@ tasks:
       - jq '.version = "{{ .VERSION }}"' manifest.json > manifest2.json
       - cat manifest2.json > manifest.json
       - rm manifest2.json
+      - jq --arg v '{{ .VERSION }}' --slurpfile m manifest.json '.[$v] = $m[0].minAppVersion' versions.json > versions2.json
+      - cat versions2.json > versions.json
+      - rm versions2.json
       - git commit -a --amend --no-edit
       - git tag -d {{ .VERSION }}
       - git tag {{ .VERSION }}

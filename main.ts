@@ -1,5 +1,4 @@
-import {App, Notice, Plugin, PluginSettingTab, requestUrl, RequestUrlParam, Setting, TFile} from 'obsidian';
-import {DirSuggest, FileSuggest} from 'suggest';
+import {App, Notice, Plugin, PluginSettingTab, requestUrl, RequestUrlParam, SettingDefinitionItem, TFile} from 'obsidian';
 import * as Handlebars from "handlebars";
 
 interface GitHubPluginSettings {
@@ -594,186 +593,114 @@ class GitHubSettingTab extends PluginSettingTab {
 		this.plugin = plugin;
 	}
 
-	display(): void {
-		const {containerEl} = this;
+	getSettingDefinitions(): SettingDefinitionItem[] {
+		const s = this.plugin.settings;
+		const fmtDate = (d: string) => d ? new Date(d).toLocaleString() : 'never';
 
-		containerEl.empty();
-
-		new Setting(containerEl)
-			.setName('GitHub API token')
-			.setDesc('Personal access token (https://github.com/settings/personal-access-tokens) with starring::read')
-			.addText(text => {
-				text.setPlaceholder('Enter your personal access token')
-					.setValue(this.plugin.settings.apiToken);
-				text.inputEl.type = 'password';
-				text.onChange(async (value) => {
-					this.plugin.settings.apiToken = value;
-					await this.plugin.saveSettings();
-				});
-			});
-
-		new Setting(containerEl)
-			.setName('GitHub username')
-			.setDesc('Your username in GitHub')
-			.addText(text => text
-				.setPlaceholder('Enter your username')
-				.setValue(this.plugin.settings.username)
-				.onChange(async (value) => {
-					this.plugin.settings.username = value;
-					await this.plugin.saveSettings();
-				}));
-
-		new Setting(containerEl)
-			.setName('Sync stars')
-			.setDesc('Allow automatic and manual syncing of GitHub data')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.syncEnabled)
-				.onChange(async (value) => {
-					this.plugin.settings.syncEnabled = value;
-					await this.plugin.saveSettings();
-				}));
-
-		new Setting(containerEl)
-			.setName('Stars directory')
-			.setDesc('Directory where GitHub data will be stored')
-			.addSearch(cb => {
-				try {
-					new DirSuggest(this.app, cb.inputEl);
-				} catch (e) {
-					new Notice(e.toString(), 3000);
-				}
-				cb.setPlaceholder('Example: dir1/dir2')
-					.setValue(this.plugin.settings.targetDirectory)
-					.onChange(async (dir) => {
-						this.plugin.settings.targetDirectory = dir;
-						await this.plugin.saveSettings();
+		return [
+			{
+				name: 'GitHub API token',
+				desc: 'Personal access token (https://github.com/settings/personal-access-tokens) with starring::read',
+				render: (setting) => {
+					setting.addText(text => {
+						text.setPlaceholder('Enter your personal access token')
+							.setValue(s.apiToken);
+						text.inputEl.type = 'password';
+						text.onChange(async (value) => {
+							s.apiToken = value;
+							await this.plugin.saveSettings();
+						});
 					});
-			});
-
-		new Setting(containerEl)
-			.setName('Use default template for Stars')
-			.setDesc('Use the built-in template for rendering Stars')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.useDefaultTemplateStar)
-				.onChange(async (value) => {
-					this.plugin.settings.useDefaultTemplateStar = value;
-					await this.plugin.saveSettings();
-					this.display();
-				}));
-
-		new Setting(containerEl)
-			.setName('Custom template file for Stars')
-			.setDesc('Path to a note inside the vault to use as template for new files')
-			.addSearch(cb => {
-				try {
-					new FileSuggest(this.app, cb.inputEl);
-				} catch (e) {
-					new Notice(e.toString(), 3000);
-				}
-				cb.setPlaceholder('Example: Templates/GitHub Star.md')
-					.setValue(this.plugin.settings.templatePathStar)
-					.onChange(async (path) => {
-						this.plugin.settings.templatePathStar = path;
-						await this.plugin.saveSettings();
-					});
-				// Disable when using default template
-				cb.inputEl.disabled = this.plugin.settings.useDefaultTemplateStar;
-			});
-
-		let lastFetchDate = 'never';
-		if (this.plugin.settings.lastFetchDate) {
-			lastFetchDate = new Date(this.plugin.settings.lastFetchDate).toLocaleString();
-		}
-
-		new Setting(containerEl)
-			.setName('Force fetch stars')
-			.setDesc(`Re-fetch all starred repos. Last fetched on: ${lastFetchDate}`)
-			.addButton(button => button
-				.setButtonText('Fetch stars')
-				.setCta()
-				.onClick(async () => {
-					this.plugin.settings.lastFetchDate = ""
-					await this.plugin.saveSettings()
-					await this.plugin.fetchStars();
-					// Refresh the settings view to show updated last fetch date
-					this.display();
-				}));
-
-		new Setting(containerEl)
-			.setName('Sync pull requests')
-			.setDesc('Also sync pull requests authored by the user')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.syncPullRequests)
-				.onChange(async (value) => {
-					this.plugin.settings.syncPullRequests = value;
-					await this.plugin.saveSettings();
-				}));
-
-		new Setting(containerEl)
-			.setName('Pull requests directory')
-			.setDesc('Directory where pull request notes will be stored (leave empty to use same as stars)')
-			.addSearch(cb => {
-				try {
-					new DirSuggest(this.app, cb.inputEl);
-				} catch (e) {
-					new Notice(e.toString(), 3000);
-				}
-				cb.setPlaceholder('Example: PRs or GitHub/PRs')
-					.setValue(this.plugin.settings.prDirectory)
-					.onChange(async (dir) => {
-						this.plugin.settings.prDirectory = dir;
-						await this.plugin.saveSettings();
-					});
-			});
-
-		new Setting(containerEl)
-			.setName('Use default template for PR')
-			.setDesc('Use the built-in template for rendering Pull Requests')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.useDefaultTemplatePR)
-				.onChange(async (value) => {
-					this.plugin.settings.useDefaultTemplatePR = value;
-					await this.plugin.saveSettings();
-					this.display();
-				}));
-
-		new Setting(containerEl)
-			.setName('Custom template file for PR')
-			.setDesc('Path to a note inside the vault to use as template for new files')
-			.addSearch(cb => {
-				try {
-					new FileSuggest(this.app, cb.inputEl);
-				} catch (e) {
-					new Notice(e.toString(), 3000);
-				}
-				cb.setPlaceholder('Example: Templates/GitHub PR.md')
-					.setValue(this.plugin.settings.templatePathPR)
-					.onChange(async (path) => {
-						this.plugin.settings.templatePathPR = path;
-						await this.plugin.saveSettings();
-					});
-				// Disable when using default template
-				cb.inputEl.disabled = this.plugin.settings.useDefaultTemplatePR;
-			});
-
-		let lastPRFetchDate = 'never';
-		if (this.plugin.settings.lastPRFetchDate) {
-			lastPRFetchDate = new Date(this.plugin.settings.lastPRFetchDate).toLocaleString();
-		}
-
-		new Setting(containerEl)
-			.setName('Force fetch pull requests')
-			.setDesc(`Re-fetch all Pull Requests. Last fetched on: ${lastPRFetchDate}`)
-			.addButton(button => button
-				.setButtonText('Fetch PRs')
-				.setCta()
-				.onClick(async () => {
-					this.plugin.settings.lastPRFetchDate = ""
-					await this.plugin.saveSettings()
-					await this.plugin.fetchPullRequests();
-					// Refresh the settings view to show updated last fetch date
-					this.display();
-				}));
+				},
+			},
+			{
+				name: 'GitHub username',
+				desc: 'Your username in GitHub',
+				control: {type: 'text', key: 'username', placeholder: 'Enter your username'},
+			},
+			{
+				name: 'Sync stars',
+				desc: 'Allow automatic and manual syncing of GitHub data',
+				control: {type: 'toggle', key: 'syncEnabled'},
+			},
+			{
+				name: 'Stars directory',
+				desc: 'Directory where GitHub data will be stored',
+				control: {type: 'folder', key: 'targetDirectory', placeholder: 'Example: dir1/dir2'},
+			},
+			{
+				name: 'Use default template for Stars',
+				desc: 'Use the built-in template for rendering Stars',
+				control: {type: 'toggle', key: 'useDefaultTemplateStar'},
+			},
+			{
+				name: 'Custom template file for Stars',
+				desc: 'Path to a note inside the vault to use as template for new files',
+				control: {
+					type: 'file',
+					key: 'templatePathStar',
+					placeholder: 'Example: Templates/GitHub Star.md',
+					disabled: () => this.plugin.settings.useDefaultTemplateStar,
+				},
+			},
+			{
+				name: 'Force fetch stars',
+				desc: `Re-fetch all starred repos. Last fetched on: ${fmtDate(s.lastFetchDate)}`,
+				render: (setting) => {
+					setting.addButton(button => button
+						.setButtonText('Fetch stars')
+						.setCta()
+						.onClick(async () => {
+							s.lastFetchDate = '';
+							await this.plugin.saveSettings();
+							await this.plugin.fetchStars();
+							// Refresh the settings view to show updated last fetch date
+							this.update();
+						}));
+				},
+			},
+			{
+				name: 'Sync pull requests',
+				desc: 'Also sync pull requests authored by the user',
+				control: {type: 'toggle', key: 'syncPullRequests'},
+			},
+			{
+				name: 'Pull requests directory',
+				desc: 'Directory where pull request notes will be stored (leave empty to use same as stars)',
+				control: {type: 'folder', key: 'prDirectory', placeholder: 'Example: PRs or GitHub/PRs'},
+			},
+			{
+				name: 'Use default template for PR',
+				desc: 'Use the built-in template for rendering Pull Requests',
+				control: {type: 'toggle', key: 'useDefaultTemplatePR'},
+			},
+			{
+				name: 'Custom template file for PR',
+				desc: 'Path to a note inside the vault to use as template for new files',
+				control: {
+					type: 'file',
+					key: 'templatePathPR',
+					placeholder: 'Example: Templates/GitHub PR.md',
+					disabled: () => this.plugin.settings.useDefaultTemplatePR,
+				},
+			},
+			{
+				name: 'Force fetch pull requests',
+				desc: `Re-fetch all Pull Requests. Last fetched on: ${fmtDate(s.lastPRFetchDate)}`,
+				render: (setting) => {
+					setting.addButton(button => button
+						.setButtonText('Fetch PRs')
+						.setCta()
+						.onClick(async () => {
+							s.lastPRFetchDate = '';
+							await this.plugin.saveSettings();
+							await this.plugin.fetchPullRequests();
+							// Refresh the settings view to show updated last fetch date
+							this.update();
+						}));
+				},
+			},
+		];
 	}
 }
 
