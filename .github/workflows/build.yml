@@ -9,7 +9,16 @@ permissions:
   contents: write
 
 jobs:
+  verify-tag:
+    name: Verify tag is on the default branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: kazhuravlev/verify-tag-on-branch@v1
+
   build:
+    needs: verify-tag
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
